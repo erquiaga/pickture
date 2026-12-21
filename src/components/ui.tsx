@@ -27,6 +27,18 @@ export function meta(f: Film, bits: ("year" | "director" | "runtime")[] = ["year
   return out.join(" · ");
 }
 
+/** Critics' score, shown for information only; it never changes a pick. */
+export function Metascore({ film, label = true }: { film: Film; label?: boolean }) {
+  if (film.mc == null) return null;
+  const bg = film.mc >= 61 ? "#5c9a4f" : film.mc >= 40 ? "#d9a62e" : "#c8553d";
+  return (
+    <span title={`Metacritic ${film.mc}`} style={{ display: "inline-flex", alignItems: "center", gap: 6, verticalAlign: "middle" }}>
+      <span style={{ background: bg, color: "#fff", fontWeight: 700, fontSize: 12, minWidth: 24, height: 20, borderRadius: 4, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{film.mc}</span>
+      {label && <span className="tiny muted">Metacritic</span>}
+    </span>
+  );
+}
+
 const ICONS: Record<string, ReactNode> = {
   tonight: <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />,
   explore: (

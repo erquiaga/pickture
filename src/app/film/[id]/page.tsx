@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Reasons } from "@/components/reasons";
-import { Poster, Shell, pct } from "@/components/ui";
+import { Metascore, Poster, Shell, pct } from "@/components/ui";
 import { overview } from "@/lib/catalog";
 import { useApp, wordsFor } from "@/lib/store";
 
@@ -52,6 +52,7 @@ function FilmView() {
             <br />
             {film.genres.slice(0, 3).join(", ")}
           </p>
+          <Metascore film={film} />
           {rated ? (
             <>
               <p className="big" style={{ marginTop: 8 }}>{mine!.rating}</p>

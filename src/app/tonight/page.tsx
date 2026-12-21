@@ -4,7 +4,7 @@ import Link from "next/link";
 import { InstallBanner } from "@/components/install";
 import { useEffect, useMemo, useState } from "react";
 import { Reasons } from "@/components/reasons";
-import { Poster, Shell, meta, pct } from "@/components/ui";
+import { Metascore, Poster, Shell, meta, pct } from "@/components/ui";
 import type { Film } from "@/lib/catalog";
 import { MOODS, type MoodKey, TIMES, type TimeKey, tonight } from "@/lib/picks";
 import { useApp } from "@/lib/store";
@@ -113,6 +113,7 @@ function Tonight() {
                 <p className="tiny" style={{ fontWeight: 600, color: "var(--accent)" }}>Top pick</p>
                 <h3 style={{ margin: 0, fontSize: 21, lineHeight: 1.15 }}>{picks.top.title}</h3>
                 <p className="small muted">{meta(picks.top)}</p>
+                <Metascore film={picks.top} />
                 <p className="big" style={{ marginTop: 10 }}>{pct(model.pLike[picks.top.idx])}</p>
                 <p className="small muted">chance you&apos;ll like it</p>
               </div>
@@ -132,7 +133,7 @@ function Tonight() {
                   <div className="grow">
                     <p className="tiny muted">{label as string}</p>
                     <p style={{ fontWeight: 600 }}>{(f as Film).title}</p>
-                    <p className="tiny muted">{meta(f as Film, ["year", "runtime"])}</p>
+                    <p className="tiny muted row" style={{ gap: 8 }}>{meta(f as Film, ["year", "runtime"])} <Metascore film={f as Film} /></p>
                   </div>
                   <span className="pct" style={{ fontSize: 18, marginRight: 4 }}>{pct(model.pLike[(f as Film).idx])}</span>
                 </Link>

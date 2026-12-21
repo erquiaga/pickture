@@ -19,6 +19,8 @@ export type Film = {
   lists: Record<string, number> | null;
   recs: number[];
   pop: number;
+  /** Metascore 0-100, when OMDb has one */
+  mc?: number;
   /** mood axes, 0-1 percentiles: [heavy, pace, challenge] */
   ax: [number, number, number];
 };
@@ -45,11 +47,14 @@ let loading: Promise<Catalog> | null = null;
 export function loadCatalog(onProgress?: (fraction: number) => void): Promise<Catalog> {
   if (!loading) {
     loading = (async () => {
-      const res = await fetch("/catalog/catalog.json");
+      const [res, sc] = await Promise.all([fetch("/catalog/catalog.json"), fetch("/catalog/scores.json").catch(() => null)]);
       if (!res.ok) throw new Error("Could not load the film catalog");
       const raw: Raw = await res.json();
+      const scores: Record<string, number> = sc && sc.ok ? await sc.json().catch(() => ({})) : {};
       onProgress?.(1);
-      return build(raw);
+      const cat = build(raw);
+      for (const f of cat.films) if (scores[f.id] != null) f.mc = scores[f.id];
+      return cat;
     })();
     loading.catch(() => (loading = null));
   }
