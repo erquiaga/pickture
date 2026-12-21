@@ -119,6 +119,10 @@ function Tonight() {
             </div>
             <Reasons film={picks.top} />
           </Link>
+          <div className="row" style={{ gap: 10, marginTop: -6 }}>
+            <button className="btn secondary small grow" onClick={() => app.setFeedback(picks.top!.id, "seen", true)}>Seen it</button>
+            <button className="btn secondary small grow" onClick={() => app.setFeedback(picks.top!.id, "not_for_me", true)}>Not for me</button>
+          </div>
           <section className="stack">
             <h2>Or try</h2>
             {[["Safe bet", picks.safe], ["Wildcard", picks.wild]].map(([label, f]) =>

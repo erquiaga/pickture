@@ -11,6 +11,7 @@ type Mood = {
   pen?: Record<string, number>;
   kw?: string[];
   needGenre?: string[];
+  needKw?: boolean; // must match at least one keyword
 };
 
 export const MOODS: Record<MoodKey, Mood> = {
@@ -18,7 +19,18 @@ export const MOODS: Record<MoodKey, Mood> = {
   funny: { label: "Funny", ax: [0.15, 0.6, null], boost: { Comedy: 0.7 }, pen: { War: 0.6, Horror: 0.5 }, needGenre: ["Comedy"] },
   cozy: { label: "Cozy", ax: [0.15, 0.45, 0.25], boost: { Comedy: 0.3, Animation: 0.35, Family: 0.3, Romance: 0.25 }, pen: { Horror: 0.8, War: 0.6, Thriller: 0.3 } },
   moving: { label: "Moving", ax: [0.75, 0.3, null], boost: { Drama: 0.35, Romance: 0.2 }, kw: ["grief", "coming of age", "loneliness", "nostalgia", "friendship", "family relationships"], needGenre: ["Drama"] },
-  weird: { label: "Weird", ax: [null, null, 0.85], boost: { Fantasy: 0.15, "Science Fiction": 0.2 }, kw: ["surrealism", "dream", "mind-bending", "nonlinear timeline", "absurdism"] },
+  weird: {
+    label: "Weird",
+    ax: [null, null, 0.7],
+    boost: { Fantasy: 0.15, "Science Fiction": 0.15 },
+    kw: [
+      "surrealism", "surreal", "dreams", "dream world", "dream sequence", "nightmare", "absurd", "absurdism", "absurdist", "absurdist humor",
+      "experimental cinema", "avant-garde", "psychedelic", "hallucination", "time loop", "alternate dimension", "parallel world", "parallel universe",
+      "alternate universe", "alternate reality", "alternative reality", "reality vs fantasy", "loss of sense of reality", "simulated reality ",
+      "nonlinear timeline", "mind game", "identity crisis", "existentialism", "dark comedy", "eccentric",
+    ],
+    needKw: true,
+  },
 };
 
 export const TIMES: Record<TimeKey, { label: string; max: number }> = {
@@ -56,7 +68,9 @@ export function moodFit(f: Film, mood: MoodKey | null | undefined): number {
   f.genres.forEach((g) => (s += (m.boost[g] || 0) - (m.pen?.[g] || 0)));
   if (m.kw) {
     const kw = new Set(f.keywords.map((k) => k.toLowerCase()));
-    s += 0.15 * m.kw.filter((k) => kw.has(k)).length;
+    const hits = m.kw.filter((k) => kw.has(k)).length;
+    s += (m.needKw ? 0.3 : 0.15) * Math.min(hits, 3);
+    if (m.needKw && !hits) s -= 1.2;
   }
   if (m.needGenre && !f.genres.some((g) => m.needGenre!.includes(g))) s -= 1.2;
   return s;
@@ -73,6 +87,8 @@ export function trusted(f: Film): boolean {
 export function passes(f: Film, ctx: Context, flt: Filters): boolean {
   if (ctx.seen.has(f.id)) return false;
   if ((f.runtime && f.runtime < 60) || REPACK.test(f.title)) return false;
+  // TV specials and spin-offs (Sherlock, Miraculous…) assume you watch the show
+  if (f.genres.includes("TV Movie") && flt.genre !== "TV Movie") return false;
   const t = TIMES[flt.time || "any"];
   if (f.runtime && f.runtime > t.max) return false;
   if (flt.time && flt.time !== "any" && !f.runtime) return false;
@@ -95,28 +111,47 @@ export function score(f: Film, ctx: Context, flt: Filters): number {
   return s;
 }
 
+/** How well each film fits each mood, as a percentile among trusted films (cached per catalog). */
+const fitCache = new WeakMap<Catalog, Map<MoodKey, number>>();
+function moodBar(cat: Catalog, mood: MoodKey): number {
+  let m = fitCache.get(cat);
+  if (!m) fitCache.set(cat, (m = new Map()));
+  if (!m.has(mood)) {
+    const fits = cat.films.filter(trusted).map((f) => moodFit(f, mood)).sort((a, b) => a - b);
+    // a film has to fit the mood better than two thirds of the catalog
+    m.set(mood, fits[Math.floor(fits.length * 0.67)] ?? 0.15);
+  }
+  return m.get(mood)!;
+}
+
 /** Tonight: a top pick, a safe bet and a wildcard, all confident. */
 export function tonight(ctx: Context, flt: Filters, skip: Set<number> = new Set()) {
   const { cat, model } = ctx;
-  const pool = cat.films.filter(
-    (f) => trusted(f) && !skip.has(f.id) && passes(f, ctx, flt) && (!flt.mood || moodFit(f, flt.mood) >= 0.15),
-  );
+  const bar = flt.mood ? Math.max(0.15, moodBar(cat, flt.mood)) : -Infinity;
+  const pool = cat.films.filter((f) => trusted(f) && !skip.has(f.id) && passes(f, ctx, flt) && (!flt.mood || moodFit(f, flt.mood) >= bar));
+  // Ranked mainly by how likely you are to like it; the mood only nudges among films that already fit.
   const ranked = pool
-    .map((f) => ({ f, s: score(f, ctx, flt) + 0.08 * Math.min(1, model.evidence[f.idx]) }))
-    .filter((x) => model.pLike[x.f.idx] >= 0.55)
+    .map((f) => {
+      const fit = flt.mood ? Math.min(1, moodFit(f, flt.mood) - bar) : 0;
+      return { f, s: model.pLike[f.idx] + 0.06 * fit + 0.03 * Math.min(1, model.evidence[f.idx]) + (ctx.watchlist.has(f.id) ? 0.03 : 0) };
+    })
+    .filter((x) => model.pLike[x.f.idx] >= 0.6)
     .sort((a, b) => b.s - a.s);
   const top = ranked[0]?.f || null;
-  // safe bet: the surest of the next twenty, favouring well-known films
+  // safe bet: a widely seen, well-liked film you're very likely to enjoy
   const safe =
     ranked
       .filter((x) => x.f !== top)
-      .slice(0, 20)
-      .sort((a, b) => model.pLike[b.f.idx] + Math.log10(b.f.votes) * 0.02 - (model.pLike[a.f.idx] + Math.log10(a.f.votes) * 0.02))[0]?.f || null;
+      .slice(0, 25)
+      .sort((a, b) => model.pLike[b.f.idx] + Math.log10(b.f.votes) * 0.03 - (model.pLike[a.f.idx] + Math.log10(a.f.votes) * 0.03))[0]?.f || null;
+  // wildcard: something more adventurous that you'd still probably like
   const wild =
     ranked
-      .filter((x) => x.f !== top && x.f !== safe && model.pLike[x.f.idx] >= 0.6)
+      .filter((x) => x.f !== top && x.f !== safe && model.pLike[x.f.idx] >= 0.65)
       .slice(0, 150)
-      .sort((a, b) => b.s + 1.2 * b.f.ax[2] - (a.s + 1.2 * a.f.ax[2]))[0]?.f || null;
+      .sort((a, b) => b.s + 0.25 * b.f.ax[2] - (a.s + 0.25 * a.f.ax[2]))[0]?.f || null;
+  // the top pick should never show a lower chance than the safe bet beside it
+  if (top && safe && model.pLike[safe.idx] > model.pLike[top.idx]) return { top: safe, safe: top, wild, count: ranked.length };
   return { top, safe, wild, count: ranked.length };
 }
 

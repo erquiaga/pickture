@@ -116,8 +116,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // (re)train whenever the ratings change
   useEffect(() => {
     if (!s.catalog) return;
-    const rated = [...s.ratings.values()].filter((r) => r.rating != null);
-    const key = rated.length + ":" + rated.reduce((a, r) => (a * 31 + r.tmdb_id * 7 + (r.rating || 0) * 2) % 1e9, 7);
+    const rated = [...s.ratings.values()].filter((r) => r.rating != null).map((r) => ({ tmdb_id: r.tmdb_id, rating: r.rating! }));
+    // "Not for me" teaches the model too: it counts like a 2-star rating, unless you've really rated the film
+    s.feedback.forEach((k, id) => {
+      if (k.has("not_for_me") && s.ratings.get(id)?.rating == null) rated.push({ tmdb_id: id, rating: 2 });
+    });
+    const key = rated.length + ":" + rated.reduce((a, r) => (a * 31 + r.tmdb_id * 7 + r.rating * 2) % 1e9, 7);
     if (key === ratingsKey.current && s.model) return;
     ratingsKey.current = key;
     if (!rated.length) {
@@ -126,11 +130,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     patch({ step: "Reading your taste" });
     const t = setTimeout(() => {
-      const model = train(s.catalog!, new Map(rated.map((r) => [r.tmdb_id, r.rating!])));
+      const model = train(s.catalog!, new Map(rated.map((r) => [r.tmdb_id, r.rating])));
       patch({ model, step: null });
     }, 30);
     return () => clearTimeout(t);
-  }, [s.catalog, s.ratings, s.model, patch]);
+  }, [s.catalog, s.ratings, s.feedback, s.model, patch]);
 
   const resolvePredictions = useCallback(async (items: { tmdb_id: number; rating: number | null }[]) => {
     const rated = items.filter((i) => i.rating != null);

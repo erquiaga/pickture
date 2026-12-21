@@ -72,6 +72,7 @@ p { margin: 0; }
 .list > * + * { border-top: 1px solid #f0ede6; }
 .listrow { display: flex; align-items: center; gap: 12px; padding: 10px 12px; text-decoration: none; color: inherit; }
 .listrow .grow { flex: 1; }
+.row .grow { flex: 1; }
 .pct { font-weight: 700; white-space: nowrap; }
 
 .poster { border-radius: 8px; background: #8c9a8b; overflow: hidden; flex: none; display: flex; align-items: flex-end; color: #fff; font-size: 12px; font-weight: 600; line-height: 1.2; position: relative; }
