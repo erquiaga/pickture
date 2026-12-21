@@ -123,7 +123,7 @@ export function score(f: Film, ctx: Context, flt: Filters): number {
  * so "Crime + Dark" means the darker crime films, not just any dark film.
  */
 const barCache = new WeakMap<Catalog, Map<string, number>>();
-function feelBar(cat: Catalog, feel: FeelKey, kind: KindKey | null | undefined): number {
+export function feelBar(cat: Catalog, feel: FeelKey, kind: KindKey | null | undefined): number {
   let m = barCache.get(cat);
   if (!m) barCache.set(cat, (m = new Map()));
   const key = feel + "|" + (kind || "");

@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Poster, Shell, pct } from "@/components/ui";
 import type { Film } from "@/lib/catalog";
-import { passes } from "@/lib/picks";
+import { FEELS, type FeelKey, feelBar, feelFit, passes } from "@/lib/picks";
 import { useApp } from "@/lib/store";
 
 export default function MapPage() {
@@ -16,7 +16,13 @@ export default function MapPage() {
   );
 }
 
-type Lean = "funnier" | "shorter" | "older" | null;
+type Lean = FeelKey | "shorter" | "older" | "newer" | null;
+const LEANS: [Exclude<Lean, null>, string][] = [
+  ...(Object.keys(FEELS) as FeelKey[]).map((k): [FeelKey, string] => [k, FEELS[k].label]),
+  ["shorter", "Shorter"],
+  ["older", "Older"],
+  ["newer", "Newer"],
+];
 
 function FocusMap() {
   const { id } = useParams<{ id: string }>();
@@ -42,13 +48,25 @@ function FocusMap() {
   const near = useMemo(() => {
     if (!center || !ctx) return [];
     const m = ctx.model;
-    const leanOk = (f: Film) =>
-      lean === "funnier" ? f.genres.includes("Comedy") : lean === "shorter" ? !!f.runtime && f.runtime <= 105 : lean === "older" ? f.year < 1985 : true;
-    return m
-      .similar(center.idx, (f) => f.votes >= 150 && passes(f, ctx, {}) && leanOk(f), 30)
-      .map((x) => ({ ...x, s: x.sim + 0.35 * m.pLike[x.film.idx] }))
-      .sort((a, b) => b.s - a.s)
-      .slice(0, 6);
+    // leans are relative to the film in the middle: shorter than it, older than it, darker than most films…
+    const isFeel = (l: Lean): l is FeelKey => !!l && l in FEELS;
+    const bar = isFeel(lean) ? feelBar(ctx.cat, lean, null) : 0;
+    const pick = (strict: boolean) => {
+      const leanOk = (f: Film) =>
+        lean === "shorter" ? !!f.runtime && !!center.runtime && f.runtime <= center.runtime - 10
+        : lean === "older" ? f.year <= center.year - 5
+        : lean === "newer" ? f.year >= center.year + 5
+        : isFeel(lean) ? feelFit(f, lean) >= (strict ? bar : 0.01)
+        : true;
+      return m
+        .similar(center.idx, (f) => f.votes >= 150 && passes(f, ctx, {}) && leanOk(f), 30)
+        .map((x) => ({ ...x, s: x.sim + 0.35 * m.pLike[x.film.idx] + (isFeel(lean) ? 0.1 * Math.min(1, feelFit(x.film, lean)) : 0) }))
+        .sort((a, b) => b.s - a.s)
+        .slice(0, 6);
+    };
+    // a feel can leave too few close films; then accept anything that leans that way at all
+    const strict = pick(true);
+    return strict.length >= 4 || !isFeel(lean) ? strict : pick(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [center, ctx?.model, ctx?.seen.size, lean]);
 
@@ -93,9 +111,9 @@ function FocusMap() {
 
       <div className="scroller" style={{ alignItems: "center" }}>
         <span className="small muted">Lean toward</span>
-        {(["funnier", "shorter", "older"] as const).map((l) => (
-          <button key={l} className="chip sm" aria-pressed={lean === l} onClick={() => setLean(lean === l ? null : l)}>
-            {l[0].toUpperCase() + l.slice(1)}
+        {LEANS.map(([l, label]) => (
+          <button key={l} className="chip sm" aria-pressed={lean === l} onClick={() => { setLean(lean === l ? null : l); setSel(null); }}>
+            {label}
           </button>
         ))}
       </div>
