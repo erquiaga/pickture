@@ -45,7 +45,7 @@ function Upload() {
     try {
       setStatus("Reading your export");
       const exp = await readExport([...list]);
-      if (!exp.csv["watched.csv"] && !exp.csv["ratings.csv"]) throw new Error("That doesn't look like a Letterboxd export. Choose the .zip from Settings › Data › Export.");
+      if (!exp.csv["watched.csv"] && !exp.csv["ratings.csv"]) throw new Error("That doesn't look like a Letterboxd export. Choose the .zip from letterboxd.com/settings/data.");
       setStatus("Matching your films");
       const r = matchExport(exp, app.catalog);
       setStatus(`Saving ${r.matched.toLocaleString()} films to your account`);
@@ -132,8 +132,8 @@ function Upload() {
         </p>
       </div>
       <ol className="steps">
-        <li><b className="n">1</b><p>In Safari, open <b>letterboxd.com</b> and go to <b>Settings › Data</b></p></li>
-        <li><b className="n">2</b><p>Tap <b>Export your data</b>. The zip saves to your Files app</p></li>
+        <li><b className="n">1</b><p>Open <a href="https://letterboxd.com/settings/data/" target="_blank" rel="noopener" style={{ color: "var(--accent)", fontWeight: 600 }}>Letterboxd › Settings › Data</a> in your browser (not the Letterboxd app) and log in if asked</p></li>
+        <li><b className="n">2</b><p>Tap <b>Export your data</b>. The zip saves to your downloads (the Files app on iPhone)</p></li>
         <li><b className="n">3</b><p>Come back here and choose it below</p></li>
       </ol>
       <button className="drop" onClick={() => input.current?.click()} disabled={!app.catalog}>

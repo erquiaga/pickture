@@ -49,7 +49,7 @@ function You() {
         </span>
         <div>
           <h1 style={{ fontSize: 24 }}>{p?.display_name || "You"}</h1>
-          <p className="small muted">{p?.letterboxd_username ? `${p.letterboxd_username} on Letterboxd` : app.session?.user.email}</p>
+          <p className="small muted">{p?.letterboxd_username ? <a href={`https://letterboxd.com/${p.letterboxd_username}/`} target="_blank" rel="noopener" style={{ color: "var(--accent)", fontWeight: 600 }}>{p.letterboxd_username} on Letterboxd</a> : app.session?.user.email}</p>
         </div>
       </header>
 
