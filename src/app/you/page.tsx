@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { InstallRow } from "@/components/install";
 import { useState } from "react";
 import { Shell } from "@/components/ui";
 import { DEFAULT_WORDS, useApp } from "@/lib/store";
@@ -63,6 +64,8 @@ function You() {
         </div>
         <Link className="btn secondary small" href="/onboarding">Re-upload</Link>
       </div>
+
+      <InstallRow />
 
       <section className="card pad row" style={{ background: "var(--accent-soft)", border: 0, gap: 16 }}>
         {tonightDone.length ? (

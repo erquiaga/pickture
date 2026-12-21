@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { InstallBanner } from "@/components/install";
 import { useEffect, useMemo, useState } from "react";
 import { Reasons } from "@/components/reasons";
 import { Poster, Shell, meta, pct } from "@/components/ui";
@@ -66,6 +67,8 @@ function Tonight() {
           <Link className="btn small secondary" href="/onboarding">Upload</Link>
         </div>
       )}
+
+      <InstallBanner />
 
       <section className="stack">
         <h2>I&apos;m in the mood for</h2>
