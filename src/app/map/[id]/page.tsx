@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Poster, Shell, pct } from "@/components/ui";
 import type { Film } from "@/lib/catalog";
 import { passes } from "@/lib/picks";
@@ -24,6 +24,18 @@ function FocusMap() {
   const app = useApp();
   const [lean, setLean] = useState<Lean>(null);
   const [sel, setSel] = useState<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    setWidth(el.clientWidth);
+    return () => ro.disconnect();
+    // the box only exists once the catalog and model are ready
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!app.catalog, !!app.model]);
   const center = app.catalog?.byId.get(Number(id));
   const ctx = app.pickContext();
 
@@ -46,11 +58,25 @@ function FocusMap() {
   const maxSim = Math.max(...near.map((n) => n.sim), 0.01);
   const mine = app.ratings.get(center.id);
 
-  // place the six around the centre: closer means more alike
+  // Six spots in a hexagon around the centre poster. Each spot keeps clear of the
+  // centre poster and its label; a less alike film sits a little further out.
+  const W = width || 340;
+  const H = Math.round((W * 9) / 7);
+  const cx = W / 2;
+  const cy = H * 0.45;
+  const SPOTS = [
+    { dx: -1, dy: -1 }, // upper left
+    { dx: 1, dy: -1 }, // upper right
+    { dx: -1, dy: 0 }, // left
+    { dx: 1, dy: 0 }, // right
+    { dx: -1, dy: 1 }, // lower left
+    { dx: 1, dy: 1 }, // lower right
+  ];
   const pos = near.map((n, i) => {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(near.length, 1);
-    const r = 26 + 16 * (1 - n.sim / maxSim);
-    return { x: 50 + r * Math.cos(a) * 1.05, y: 47 + r * Math.sin(a) * 0.92 };
+    const far = 1 - n.sim / maxSim; // 0 = most alike
+    const sp = SPOTS[i];
+    if (sp.dy === 0) return { x: cx + sp.dx * W * (0.31 + 0.05 * far), y: cy };
+    return { x: cx + sp.dx * W * (0.22 + 0.03 * far), y: cy + sp.dy * H * (0.29 + 0.04 * far) };
   });
 
   return (
@@ -74,13 +100,13 @@ function FocusMap() {
         ))}
       </div>
 
-      <div className="card map">
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <div className="card map" ref={box} style={{ height: H }}>
+        <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
           {pos.map((p, i) => (
-            <line key={i} x1="50" y1="47" x2={p.x} y2={p.y} stroke={near[i] === chosen ? "var(--accent)" : "#c9c4b8"} strokeWidth={near[i] === chosen ? 0.7 : 0.4} vectorEffect="non-scaling-stroke" style={{ strokeWidth: near[i] === chosen ? 2.5 : 1.5 }} />
+            <line key={i} x1={cx} y1={cy} x2={p.x} y2={p.y} stroke={near[i] === chosen ? "var(--accent)" : "#d6d1c6"} strokeWidth={near[i] === chosen ? 2.5 : 1.5} />
           ))}
         </svg>
-        <div className="node" style={{ left: "50%", top: "47%", width: 120 }}>
+        <div className="node center-node" style={{ left: cx, top: cy }}>
           <Poster film={center} w={64} h={96} />
           <span className="lbl" style={{ fontWeight: 700 }}>{center.title}</span>
           <span className="tiny muted">{mine?.rating != null ? `You: ${mine.rating}` : pct(m.pLike[center.idx])}</span>
@@ -89,12 +115,12 @@ function FocusMap() {
           <button
             key={n.film.id}
             className="node"
-            style={{ left: `${pos[i].x}%`, top: `${pos[i].y}%` }}
+            style={{ left: pos[i].x, top: pos[i].y }}
             aria-pressed={n === chosen}
             onClick={() => (n === chosen ? router.push(`/map/${n.film.id}`) : setSel(n.film.id))}
           >
             <Poster film={n.film} w={44} h={66} label={false} />
-            <span className="lbl">{n.film.title.length > 22 ? n.film.title.slice(0, 21) + "…" : n.film.title}</span>
+            <span className="lbl">{n.film.title}</span>
             <span className="tiny muted">{pct(m.pLike[n.film.idx])}</span>
           </button>
         ))}
