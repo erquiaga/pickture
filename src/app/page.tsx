@@ -18,7 +18,7 @@ export default function Home() {
       <div className="stack" style={{ gap: 16 }}>
         <h1 style={{ fontSize: 40 }}>Pickture</h1>
         <p className="muted" style={{ fontSize: 18 }}>
-          Films you&apos;ll actually like, picked from your Letterboxd ratings. Tap a mood, get three picks, each with its chance you&apos;ll love it.
+          Films you&apos;ll actually like, picked from your Letterboxd ratings. Tap what kind of film you want, get three picks, each with its chance you&apos;ll love it.
         </p>
       </div>
       <div className="stack" style={{ gap: 12 }}>

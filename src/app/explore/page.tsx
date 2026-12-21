@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Poster, Shell, meta, pct } from "@/components/ui";
 import type { Film } from "@/lib/catalog";
-import { becauseRows, type Filters, MOODS, type MoodKey, ranked, TIMES, type TimeKey } from "@/lib/picks";
+import { becauseRows, FEELS, type FeelKey, type Filters, KINDS, type KindKey, ranked, TIMES, type TimeKey } from "@/lib/picks";
 import { useApp } from "@/lib/store";
 
 export default function ExplorePage() {
@@ -21,9 +21,9 @@ function Explore() {
   const app = useApp();
   const ctx = app.pickContext();
   const [view, setView] = useState<"rows" | "list">("rows");
-  const [mood, setMood] = useState<MoodKey | null>(null);
+  const [kind, setKind] = useState<KindKey | "">("");
+  const [feel, setFeel] = useState<FeelKey | "">("");
   const [time, setTime] = useState<TimeKey>("any");
-  const [genre, setGenre] = useState("");
   const [decade, setDecade] = useState(0);
   const [list, setList] = useState("");
   const [wl, setWl] = useState(false);
@@ -31,10 +31,10 @@ function Explore() {
   const [preset, setPreset] = useState<string | null>(null);
   const [limit, setLimit] = useState(40);
   const services = app.profile?.services || [];
-  const flt: Filters = { mood, time, genre: genre || undefined, decade: decade || undefined, list: list || undefined, watchlistOnly: wl, servicesOnly: mine, services };
+  const flt: Filters = { kind: kind || null, feel: feel || null, time, decade: decade || undefined, list: list || undefined, watchlistOnly: wl, servicesOnly: mine, services };
   const lists = (app.profile?.taste?.lists || {}) as Record<string, number[]>;
 
-  const key = [ctx?.model, ctx?.seen.size, mood, time, genre, decade, list, wl, mine, preset].join("|");
+  const key = [ctx?.model, ctx?.seen.size, kind, feel, time, decade, list, wl, mine, preset].join("|");
   const rows = useMemo(() => (ctx && view === "rows" && !preset ? becauseRows(ctx, flt) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key, view]);
@@ -81,9 +81,6 @@ function Explore() {
       </header>
 
       <div className="scroller">
-        {(Object.keys(MOODS) as MoodKey[]).map((k) => (
-          <button key={k} className="chip sm" aria-pressed={mood === k} onClick={() => setMood(mood === k ? null : k)}>{MOODS[k].label}</button>
-        ))}
         {(["short", "two"] as TimeKey[]).map((k) => (
           <button key={k} className="chip sm" aria-pressed={time === k} onClick={() => setTime(time === k ? "any" : k)}>{TIMES[k].label}</button>
         ))}
@@ -91,12 +88,18 @@ function Explore() {
         <button className="chip sm" aria-pressed={wl} onClick={() => { setWl(!wl); setView("list"); }}>My watchlist</button>
       </div>
 
-      {view === "list" && !preset && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+      {!preset && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
           <label className="field">
-            <select value={genre} onChange={(e) => setGenre(e.target.value)} aria-label="Genre" style={{ height: 40, fontSize: 14 }}>
-              <option value="">Genre</option>
-              {ctx.cat.genres.map((g) => <option key={g}>{g}</option>)}
+            <select value={kind} onChange={(e) => setKind(e.target.value as KindKey | "")} aria-label="Kind" style={{ height: 40, fontSize: 14 }}>
+              <option value="">Any kind</option>
+              {(Object.keys(KINDS) as KindKey[]).map((k) => <option key={k} value={k}>{KINDS[k].label}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <select value={feel} onChange={(e) => setFeel(e.target.value as FeelKey | "")} aria-label="Feel" style={{ height: 40, fontSize: 14 }}>
+              <option value="">Any feel</option>
+              {(Object.keys(FEELS) as FeelKey[]).map((k) => <option key={k} value={k}>{FEELS[k].label}</option>)}
             </select>
           </label>
           <label className="field">

@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Reasons } from "@/components/reasons";
 import { Metascore, Poster, Shell, meta, pct } from "@/components/ui";
 import type { Film } from "@/lib/catalog";
-import { MOODS, type MoodKey, TIMES, type TimeKey, tonight } from "@/lib/picks";
+import { PickRows } from "@/components/pickrows";
+import { type FeelKey, type KindKey, TIMES, type TimeKey, tonight } from "@/lib/picks";
 import { useApp } from "@/lib/store";
 
 export default function TonightPage() {
@@ -26,7 +27,8 @@ function greeting() {
 
 function Tonight() {
   const app = useApp();
-  const [mood, setMood] = useState<MoodKey | null>(null);
+  const [kind, setKind] = useState<KindKey | null>(null);
+  const [feel, setFeel] = useState<FeelKey | null>(null);
   const [time, setTime] = useState<TimeKey>("any");
   const [mine, setMine] = useState(false);
   const [skip, setSkip] = useState<Set<number>>(new Set());
@@ -34,9 +36,9 @@ function Tonight() {
   const services = app.profile?.services || [];
 
   const picks = useMemo(
-    () => (ctx ? tonight(ctx, { mood, time, servicesOnly: mine, services }, skip) : null),
+    () => (ctx ? tonight(ctx, { kind, feel, time, servicesOnly: mine, services }, skip) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ctx?.model, ctx?.seen.size, mood, time, mine, services.join(), skip],
+    [ctx?.model, ctx?.seen.size, kind, feel, time, mine, services.join(), skip],
   );
 
   useEffect(() => {
@@ -70,20 +72,11 @@ function Tonight() {
 
       <InstallBanner />
 
-      <section className="stack">
-        <h2>I&apos;m in the mood for</h2>
-        <div className="scroller">
-          {(Object.keys(MOODS) as MoodKey[]).map((k) => (
-            <button key={k} className="chip" aria-pressed={mood === k} onClick={() => setMood(mood === k ? null : k)}>
-              {MOODS[k].label}
-            </button>
-          ))}
-        </div>
-      </section>
+      <PickRows kind={kind} feel={feel} onKind={setKind} onFeel={setFeel} />
 
       <section className="stack">
         <div className="between">
-          <h2>Time I have</h2>
+          <h2>How much time?</h2>
           {services.length > 0 && (
             <button className="toggle" aria-pressed={mine} onClick={() => setMine(!mine)}>
               Only my services <i />
@@ -102,7 +95,7 @@ function Tonight() {
       {!picks.top ? (
         <div className="card pad stack">
           <p><b>Nothing confident enough fits all of that.</b></p>
-          <p className="small muted">Try another mood, a longer time, or turn off Only my services.</p>
+          <p className="small muted">Try another kind or feel, a longer time, or turn off Only my services.</p>
         </div>
       ) : (
         <>

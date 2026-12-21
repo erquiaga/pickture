@@ -14,18 +14,22 @@ async function main() {
   const watchlist = new Set(res.rows.filter((r) => r.on_watchlist).map((r) => r.tmdb_id));
   const ctx = { cat, model, seen, watchlist, moreLike: [] };
   const show = (f: any) => (f ? `${f.title} (${f.year}, ${f.runtime}m) ${Math.round(model.pLike[f.idx] * 100)}%` : "none");
-  for (const mood of [null, "tense", "funny", "cozy", "moving", "weird"] as const) {
-    for (const time of ["any", "short"] as const) {
-      const t = tonight(ctx, { mood, time });
-      console.log(`${mood || "no mood"} / ${time}: TOP ${show(t.top)} | SAFE ${show(t.safe)} | WILD ${show(t.wild)}  [${t.count}]`);
-    }
+  const combos: [any, any, any][] = [
+    [null, null, "any"], ["thriller", null, "any"], ["thriller", null, "short"], ["crime", "dark", "any"], ["horror", null, "any"],
+    ["comedy", null, "any"], ["comedy", "mindbending", "any"], ["action", null, "any"], ["action", "fast", "two"], ["drama", "feelgood", "any"],
+    ["scifi", "mindbending", "any"], ["romance", null, "any"], ["animation", null, "any"], [null, "feelgood", "short"], [null, "dark", "any"],
+    [null, "mindbending", "any"], [null, "fast", "any"],
+  ];
+  for (const [kind, feel, time] of combos) {
+    const t = tonight(ctx, { kind, feel, time });
+    console.log(`${kind || "-"} + ${feel || "-"} / ${time}: ${show(t.top)} | ${show(t.safe)} | ${show(t.wild)}  [${t.count}]`);
   }
   let t0 = Date.now();
   const rows = becauseRows(ctx, {});
   console.log("rows", Date.now() - t0, "ms");
   rows.forEach((r) => console.log(" because", r.anchor.title, "->", r.films.slice(0, 4).map((f) => f.title).join(", ")));
   t0 = Date.now();
-  const s = partyScores(ctx, { mood: "funny", time: "two" });
+  const s = partyScores(ctx, { kind: "comedy", time: "two" });
   console.log("party scores", s.length, "chars", Date.now() - t0, "ms");
   const me = parseScores(s);
   // a pretend friend who loves comedies

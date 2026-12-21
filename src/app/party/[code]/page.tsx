@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Poster, Shell, meta, pct } from "@/components/ui";
-import { groupPick, MOODS, type MoodKey, parseScores, partyScores, TIMES, type TimeKey } from "@/lib/picks";
+import { describe, PickRows } from "@/components/pickrows";
+import { type FeelKey, groupPick, type KindKey, parseScores, partyScores, TIMES, type TimeKey } from "@/lib/picks";
 import { useApp } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
 
@@ -17,7 +18,7 @@ export default function RoomPage() {
 }
 
 type RoomRow = { id: string; code: string; host_id: string; name: string | null; settings: { time?: TimeKey }; status: string; results: Result[] | null };
-type Member = { user_id: string; display_name: string | null; mood: { key: MoodKey | null } | null; ready: boolean; scores: string | null };
+type Member = { user_id: string; display_name: string | null; mood: { kind?: KindKey | null; feel?: FeelKey | null } | null; ready: boolean; scores: string | null };
 type Result = { id: number; each: { name: string; p: number }[]; min: number };
 
 function Room() {
@@ -27,7 +28,8 @@ function Room() {
   const [room, setRoom] = useState<RoomRow | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [err, setErr] = useState<string | null>(null);
-  const [mood, setMood] = useState<MoodKey | null>(null);
+  const [kind, setKind] = useState<KindKey | null>(null);
+  const [feel, setFeel] = useState<FeelKey | null>(null);
   const [copied, setCopied] = useState(false);
 
   const load = useCallback(async (roomId: string) => {
@@ -77,8 +79,8 @@ function Room() {
   async function setReady(on: boolean) {
     const ctx = app.pickContext();
     if (!ctx || !uid || !room) return;
-    const scores = on ? partyScores(ctx, { mood, time }) : null;
-    await supabase().from("room_members").update({ mood: { key: mood }, ready: on, scores }).eq("room_id", room.id).eq("user_id", uid);
+    const scores = on ? partyScores(ctx, { kind, feel, time }) : null;
+    await supabase().from("room_members").update({ mood: { kind, feel }, ready: on, scores }).eq("room_id", room.id).eq("user_id", uid);
   }
 
   async function pick() {
@@ -124,7 +126,7 @@ function Room() {
       {room.status === "done" && room.results ? (
         <section className="stack" style={{ gap: 12 }}>
           <h2>The pick</h2>
-          {room.results.length === 0 && <p className="muted">No film suits everyone. Try different moods.</p>}
+          {room.results.length === 0 && <p className="muted">No film suits everyone. Try a different kind or feel.</p>}
           {room.results.map((r, i) => {
             const f = cat?.byId.get(r.id);
             if (!f) return null;
@@ -155,7 +157,7 @@ function Room() {
                   <span className="grow">
                     <b>{m.display_name || "Someone"}{m.user_id === uid ? " (you)" : ""}</b>
                     <br />
-                    <span className="tiny muted">{m.ready ? (m.mood?.key ? MOODS[m.mood.key].label : "Anything") : "Picking a mood…"}</span>
+                    <span className="tiny muted">{m.ready ? describe(m.mood?.kind, m.mood?.feel) : "Choosing…"}</span>
                   </span>
                   <span className="small" style={{ fontWeight: 600, color: m.ready ? "var(--accent)" : "var(--mute)" }}>{m.ready ? "Ready" : "Waiting"}</span>
                 </div>
@@ -164,17 +166,12 @@ function Room() {
           </section>
 
           {me && !me.ready && (
-            <section className="stack">
-              <h2>What are you in the mood for?</h2>
-              <div className="scroller">
-                {(Object.keys(MOODS) as MoodKey[]).map((k) => (
-                  <button key={k} className="chip" aria-pressed={mood === k} onClick={() => setMood(mood === k ? null : k)}>{MOODS[k].label}</button>
-                ))}
-              </div>
-              <button className="btn" onClick={() => setReady(true)} disabled={!app.model}>{mood ? `I'm ready: ${MOODS[mood].label}` : "I'm ready, anything goes"}</button>
-            </section>
+            <>
+              <PickRows kind={kind} feel={feel} onKind={setKind} onFeel={setFeel} />
+              <button className="btn" onClick={() => setReady(true)} disabled={!app.model}>{kind || feel ? `I'm ready: ${describe(kind, feel)}` : "I'm ready, anything goes"}</button>
+            </>
           )}
-          {me?.ready && <button className="btn secondary" onClick={() => setReady(false)}>Change my mood</button>}
+          {me?.ready && <button className="btn secondary" onClick={() => setReady(false)}>Change my pick</button>}
 
           {isHost ? (
             <button className="btn" onClick={pick} disabled={ready.length < 2}>
