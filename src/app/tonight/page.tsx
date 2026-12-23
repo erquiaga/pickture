@@ -8,6 +8,7 @@ import { Metascore, Poster, Shell, meta, pct } from "@/components/ui";
 import type { Film } from "@/lib/catalog";
 import { PickRows } from "@/components/pickrows";
 import { type FeelKey, type KindKey, TIMES, type TimeKey, tonight } from "@/lib/picks";
+import { useScrollMemory, useSticky } from "@/lib/sticky";
 import { useApp } from "@/lib/store";
 
 export default function TonightPage() {
@@ -27,11 +28,13 @@ function greeting() {
 
 function Tonight() {
   const app = useApp();
-  const [kind, setKind] = useState<KindKey | null>(null);
-  const [feel, setFeel] = useState<FeelKey | null>(null);
-  const [time, setTime] = useState<TimeKey>("any");
-  const [mine, setMine] = useState(false);
-  const [skip, setSkip] = useState<Set<number>>(new Set());
+  const [kind, setKind] = useSticky<KindKey | null>("tonight:kind", null);
+  const [feel, setFeel] = useSticky<FeelKey | null>("tonight:feel", null);
+  const [time, setTime] = useSticky<TimeKey>("tonight:time", "any");
+  const [mine, setMine] = useSticky("tonight:mine", false);
+  const [skipList, setSkipList] = useSticky<number[]>("tonight:skip", []);
+  const skip = useMemo(() => new Set(skipList), [skipList]);
+  const [hidden, setHidden] = useState<{ id: number; title: string; kind: "seen" | "not_for_me" } | null>(null);
   const ctx = app.pickContext();
   const services = app.profile?.services || [];
 
@@ -47,6 +50,13 @@ function Tonight() {
     app.logPicks(shown.map((f) => ({ id: f.id, p: ctx.model.pLike[f.idx], r: ctx.model.pr[f.idx] })), "tonight");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picks?.top?.id, picks?.safe?.id, picks?.wild?.id]);
+
+  useScrollMemory("tonight", !!picks);
+  useEffect(() => {
+    if (!hidden) return;
+    const t = setTimeout(() => setHidden(null), 6000);
+    return () => clearTimeout(t);
+  }, [hidden]);
 
   if (!ctx || !picks) return null;
   const { model } = ctx;
@@ -92,14 +102,34 @@ function Tonight() {
         </div>
       </section>
 
+      {hidden && (
+        <div className="toast" role="status">
+          <span>{hidden.kind === "seen" ? "Marked" : "Hid"} <b>{hidden.title}</b>{hidden.kind === "seen" ? " as seen" : ""}</span>
+          <button
+            className="toast-btn"
+            onClick={() => {
+              app.setFeedback(hidden.id, hidden.kind, false);
+              setHidden(null);
+            }}
+          >
+            Undo
+          </button>
+        </div>
+      )}
+
       {!picks.top ? (
         <div className="card pad stack">
-          <p><b>Nothing confident enough fits all of that.</b></p>
-          <p className="small muted">Try another kind or feel, a longer time, or turn off Only my services.</p>
+          <p><b>{skip.size ? "That's every confident pick for this combo." : "Nothing confident enough fits all of that."}</b></p>
+          <p className="small muted">Try another kind or feel, a longer time{mine ? ", or turn off Only my services" : ""}.</p>
+          {skip.size > 0 && (
+            <button className="btn secondary small" onClick={() => setSkipList([])}>
+              Start over from the top
+            </button>
+          )}
         </div>
       ) : (
         <>
-          <Link href={`/film/${picks.top.id}`} className="card pad stack" style={{ textDecoration: "none", color: "inherit", gap: 12 }}>
+          <Link id="top-pick" href={`/film/${picks.top.id}`} className="card pad stack" style={{ textDecoration: "none", color: "inherit", gap: 12 }}>
             <div className="row" style={{ gap: 16, alignItems: "stretch" }}>
               <Poster film={picks.top} w={104} h={156} />
               <div className="stack" style={{ gap: 4 }}>
@@ -114,8 +144,18 @@ function Tonight() {
             <Reasons film={picks.top} />
           </Link>
           <div className="row" style={{ gap: 10, marginTop: -6 }}>
-            <button className="btn secondary small grow" onClick={() => app.setFeedback(picks.top!.id, "seen", true)}>Seen it</button>
-            <button className="btn secondary small grow" onClick={() => app.setFeedback(picks.top!.id, "not_for_me", true)}>Not for me</button>
+            {(["seen", "not_for_me"] as const).map((k) => (
+              <button
+                key={k}
+                className="btn secondary small grow"
+                onClick={() => {
+                  app.setFeedback(picks.top!.id, k, true);
+                  setHidden({ id: picks.top!.id, title: picks.top!.title, kind: k });
+                }}
+              >
+                {k === "seen" ? "Seen it" : "Not for me"}
+              </button>
+            ))}
           </div>
           <section className="stack">
             <h2>Or try</h2>
@@ -135,7 +175,11 @@ function Tonight() {
           </section>
           <button
             className="btn secondary"
-            onClick={() => setSkip(new Set([...skip, ...[picks.top, picks.safe, picks.wild].filter(Boolean).map((f) => (f as Film).id)]))}
+            onClick={() => {
+              setSkipList([...skipList, ...[picks.top, picks.safe, picks.wild].filter(Boolean).map((f) => (f as Film).id)]);
+              setHidden(null);
+              requestAnimationFrame(() => document.getElementById("top-pick")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+            }}
           >
             Show me three more
           </button>

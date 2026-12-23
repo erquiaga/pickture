@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { InstallRow } from "@/components/install";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Shell } from "@/components/ui";
 import { DEFAULT_WORDS, useApp } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
@@ -31,6 +31,31 @@ function You() {
   const [words, setWords] = useState<Record<string, string>>({ ...DEFAULT_WORDS, ...(app.profile?.rating_words || {}) });
   const [pw, setPw] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  // arriving from a "reset your password" email: open the password form straight away
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("reset") === "1") {
+      setPanel("password");
+      setNote("Choose a new password above.");
+      history.replaceState(null, "", "/you");
+      setTimeout(() => document.querySelector('input[autocomplete="new-password"]')?.scrollIntoView({ block: "center" }), 300);
+    }
+  }, []);
+  async function save(patch: Parameters<typeof app.updateProfile>[0]) {
+    try {
+      await app.updateProfile(patch);
+      setPanel(null);
+      setNote("Saved.");
+    } catch {
+      setNote("Couldn't save that. Check your connection and try again.");
+    }
+  }
+  function toggle(which: "services" | "words" | "password") {
+    // closing a panel without saving throws away the edits
+    setServices(app.profile?.services || []);
+    setWords({ ...DEFAULT_WORDS, ...(app.profile?.rating_words || {}) });
+    setNote(null);
+    setPanel(panel === which ? null : which);
+  }
   const m = app.model;
   const p = app.profile;
   const rated = [...app.ratings.values()].filter((r) => r.rating != null);
@@ -110,7 +135,7 @@ function You() {
       <section className="stack">
         <h2>Settings</h2>
         <div className="card list">
-          <SettingRow label="Streaming services" value={services.length ? `${services.length} ›` : "None set ›"} onClick={() => setPanel(panel === "services" ? null : "services")} />
+          <SettingRow label="Streaming services" value={services.length ? `${services.length} ›` : "None set ›"} onClick={() => toggle("services")} />
           {panel === "services" && (
             <div className="stack" style={{ padding: 14 }}>
               <div className="row" style={{ flexWrap: "wrap" }}>
@@ -118,10 +143,10 @@ function You() {
                   <button key={s} className="chip sm" aria-pressed={services.includes(s)} onClick={() => setServices(services.includes(s) ? services.filter((x) => x !== s) : [...services, s])}>{s}</button>
                 ))}
               </div>
-              <button className="btn small" onClick={async () => { await app.updateProfile({ services }); setPanel(null); }}>Save</button>
+              <button className="btn small" onClick={() => save({ services })}>Save</button>
             </div>
           )}
-          <SettingRow label="Your rating words" value="Edit ›" onClick={() => setPanel(panel === "words" ? null : "words")} />
+          <SettingRow label="Your rating words" value="Edit ›" onClick={() => toggle("words")} />
           {panel === "words" && (
             <div className="stack" style={{ padding: 14 }}>
               <p className="small muted">What each rating means to you. Pickture uses these words when it predicts.</p>
@@ -131,10 +156,10 @@ function You() {
                   <input value={words[k] || ""} onChange={(e) => setWords({ ...words, [k]: e.target.value.slice(0, 40) })} style={{ flex: 1, height: 40, borderRadius: 10, border: "1px solid var(--line-strong)", padding: "0 12px", font: "16px var(--font)" }} />
                 </label>
               ))}
-              <button className="btn small" onClick={async () => { await app.updateProfile({ rating_words: words }); setPanel(null); }}>Save</button>
+              <button className="btn small" onClick={() => save({ rating_words: words })}>Save</button>
             </div>
           )}
-          <SettingRow label="Change password" value="›" onClick={() => setPanel(panel === "password" ? null : "password")} />
+          <SettingRow label="Change password" value="›" onClick={() => toggle("password")} />
           {panel === "password" && (
             <form
               className="stack"
@@ -142,7 +167,7 @@ function You() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 const { error } = await supabase().auth.updateUser({ password: pw });
-                setNote(error ? error.message : "Password changed.");
+                setNote(error ? (error.message.includes("different from the old") ? "That's your current password. Pick a new one." : error.message) : "Password changed.");
                 if (!error) { setPw(""); setPanel(null); }
               }}
             >

@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Poster, Shell, meta, pct } from "@/components/ui";
 import type { Film } from "@/lib/catalog";
 import { becauseRows, FEELS, type FeelKey, type Filters, KINDS, type KindKey, ranked, TIMES, type TimeKey } from "@/lib/picks";
+import { useScrollMemory, useSticky } from "@/lib/sticky";
 import { useApp } from "@/lib/store";
 
 export default function ExplorePage() {
@@ -20,24 +21,25 @@ const LISTS: Record<string, string> = { IMDB: "IMDb Top 250", SS: "Sight and Sou
 function Explore() {
   const app = useApp();
   const ctx = app.pickContext();
-  const [view, setView] = useState<"rows" | "list">("rows");
-  const [kind, setKind] = useState<KindKey | "">("");
-  const [feel, setFeel] = useState<FeelKey | "">("");
-  const [time, setTime] = useState<TimeKey>("any");
-  const [decade, setDecade] = useState(0);
-  const [list, setList] = useState("");
-  const [wl, setWl] = useState(false);
-  const [mine, setMine] = useState(false);
-  const [preset, setPreset] = useState<string | null>(null);
-  const [limit, setLimit] = useState(40);
+  // every choice here is remembered, so opening a film (or Letterboxd) and coming back lands you where you were
+  const [view, setView] = useSticky<"rows" | "list">("explore:view", "rows");
+  const [kind, setKind] = useSticky<KindKey | "">("explore:kind", "");
+  const [feel, setFeel] = useSticky<FeelKey | "">("explore:feel", "");
+  const [time, setTime] = useSticky<TimeKey>("explore:time", "any");
+  const [decade, setDecade] = useSticky("explore:decade", 0);
+  const [list, setList] = useSticky("explore:list", "");
+  const [wl, setWl] = useSticky("explore:wl", false);
+  const [mine, setMine] = useSticky("explore:mine", false);
+  const [preset, setPreset] = useSticky<string | null>("explore:preset", null);
+  const [limit, setLimit] = useSticky("explore:limit", 40);
   const services = app.profile?.services || [];
   const flt: Filters = { kind: kind || null, feel: feel || null, time, decade: decade || undefined, list: list || undefined, watchlistOnly: wl, servicesOnly: mine, services };
   const lists = (app.profile?.taste?.lists || {}) as Record<string, number[]>;
 
-  const key = [ctx?.model, ctx?.seen.size, kind, feel, time, decade, list, wl, mine, preset].join("|");
+  const key = [kind, feel, time, decade, list, wl, mine, preset].join("|");
   const rows = useMemo(() => (ctx && view === "rows" && !preset ? becauseRows(ctx, flt) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key, view]);
+    [key, view, ctx?.model, ctx?.seen.size]);
   const films = useMemo(() => {
     if (!ctx || (view === "rows" && !preset)) return [];
     if (preset && lists[preset]) {
@@ -56,10 +58,21 @@ function Explore() {
     }
     return ranked(ctx, flt, 300);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, view]);
+  }, [key, view, ctx?.model, ctx?.seen.size]);
+
+  // a new filter starts the list from the top again
+  const lastKey = useRef(key);
+  useEffect(() => {
+    if (lastKey.current === key) return;
+    lastKey.current = key;
+    setLimit(40);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  useScrollMemory("explore", !!ctx);
 
   if (!ctx) return null;
   const m = ctx.model;
+  const filtered = !!(kind || feel || time !== "any" || decade || list || wl || mine);
   const decades = [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950, 1940];
 
   return (
@@ -85,7 +98,12 @@ function Explore() {
           <button key={k} className="chip sm" aria-pressed={time === k} onClick={() => setTime(time === k ? "any" : k)}>{TIMES[k].label}</button>
         ))}
         {services.length > 0 && <button className="chip sm" aria-pressed={mine} onClick={() => setMine(!mine)}>My services</button>}
-        <button className="chip sm" aria-pressed={wl} onClick={() => { setWl(!wl); setView("list"); }}>My watchlist</button>
+        <button className="chip sm" aria-pressed={wl} onClick={() => { if (!wl) setView("list"); setWl(!wl); }}>My watchlist</button>
+        {filtered && (
+          <button className="clear" style={{ whiteSpace: "nowrap", padding: "0 6px" }} onClick={() => { setKind(""); setFeel(""); setTime("any"); setDecade(0); setList(""); setWl(false); setMine(false); }}>
+            Clear filters
+          </button>
+        )}
       </div>
 
       {!preset && (

@@ -13,10 +13,16 @@ function tag(xml: string, name: string): string | null {
 export async function GET(req: Request) {
   const u = new URL(req.url).searchParams.get("u") || "";
   if (!/^[A-Za-z0-9_]{1,40}$/.test(u)) return NextResponse.json({ error: "bad username" }, { status: 400 });
-  const res = await fetch(`https://letterboxd.com/${u}/rss/`, {
-    headers: { "User-Agent": "Pickture/0.1 (personal film picker; reads one member's own feed on request)" },
-    cache: "no-store",
-  });
+  let res: Response;
+  try {
+    res = await fetch(`https://letterboxd.com/${u}/rss/`, {
+      headers: { "User-Agent": "Pickture/0.1 (personal film picker; reads one member's own feed on request)" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    return NextResponse.json({ error: "feed unreachable" }, { status: 502 });
+  }
   if (!res.ok) return NextResponse.json({ error: "feed unavailable", status: res.status }, { status: 502 });
   const xml = await res.text();
   const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)]

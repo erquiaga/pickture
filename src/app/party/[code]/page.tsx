@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Poster, Shell, meta, pct } from "@/components/ui";
+import { Loading, Poster, Shell, meta, pct } from "@/components/ui";
 import { describe, PickRows } from "@/components/pickrows";
 import { type FeelKey, groupPick, type KindKey, parseScores, partyScores, TIMES, type TimeKey } from "@/lib/picks";
 import { useApp } from "@/lib/store";
@@ -31,6 +31,7 @@ function Room() {
   const [kind, setKind] = useState<KindKey | null>(null);
   const [feel, setFeel] = useState<FeelKey | null>(null);
   const [copied, setCopied] = useState(false);
+  const [err2, setErr2] = useState<string | null>(null);
 
   const load = useCallback(async (roomId: string) => {
     const sb = supabase();
@@ -67,7 +68,7 @@ function Room() {
   }, [code, load]);
 
   if (err) return <main className="page"><h1>Party room</h1><p className="error">{err}</p><Link href="/party" className="btn secondary">Back</Link></main>;
-  if (!room || !uid) return null;
+  if (!room || !uid) return <Loading text="Joining the room" />;
 
   const me = members.find((m) => m.user_id === uid);
   const isHost = room.host_id === uid;
@@ -80,19 +81,27 @@ function Room() {
     const ctx = app.pickContext();
     if (!ctx || !uid || !room) return;
     const scores = on ? partyScores(ctx, { kind, feel, time }) : null;
-    await supabase().from("room_members").update({ mood: { kind, feel }, ready: on, scores }).eq("room_id", room.id).eq("user_id", uid);
+    const { error } = await supabase().from("room_members").update({ mood: { kind, feel }, ready: on, scores }).eq("room_id", room.id).eq("user_id", uid);
+    if (error) setErr2("Couldn't reach the room. Check your connection and try again.");
+    else {
+      setErr2(null);
+      load(room.id);
+    }
   }
 
   async function pick() {
     if (!room) return;
     const res = groupPick(ready.map((m) => ({ name: m.display_name || "Someone", scores: parseScores(m.scores) })), 5);
     const results: Result[] = res.map((r) => ({ id: r.id, min: r.min, each: ready.map((m, i) => ({ name: m.display_name || "Someone", p: r.each[i] })) }));
-    await supabase().from("rooms").update({ results, status: "done" }).eq("id", room.id);
+    const { error } = await supabase().from("rooms").update({ results, status: "done" }).eq("id", room.id);
+    if (error) setErr2("Couldn't save the pick. Try again.");
+    else load(room.id);
   }
 
   async function reopen() {
     if (!room) return;
-    await supabase().from("rooms").update({ results: null, status: "open" }).eq("id", room.id);
+    const { error } = await supabase().from("rooms").update({ results: null, status: "open" }).eq("id", room.id);
+    if (!error) load(room.id);
   }
 
   async function share() {
@@ -171,17 +180,29 @@ function Room() {
               <button className="btn" onClick={() => setReady(true)} disabled={!app.model}>{kind || feel ? `I'm ready: ${describe(kind, feel)}` : "I'm ready, anything goes"}</button>
             </>
           )}
-          {me?.ready && <button className="btn secondary" onClick={() => setReady(false)}>Change my pick</button>}
+          {me?.ready && (
+            <button
+              className="btn secondary"
+              onClick={() => {
+                setKind(me.mood?.kind ?? null);
+                setFeel(me.mood?.feel ?? null);
+                setReady(false);
+              }}
+            >
+              Change my pick
+            </button>
+          )}
 
           {isHost ? (
             <button className="btn" onClick={pick} disabled={ready.length < 2}>
-              {ready.length < 2 ? "Waiting for at least 2 people" : `Pick for us (${ready.length} ready)`}
+              {ready.length < 2 ? "Needs at least 2 people ready" : `Pick for us (${ready.length} ready)`}
             </button>
           ) : (
             <p className="small muted" style={{ textAlign: "center" }}>The host picks once everyone&apos;s ready.</p>
           )}
         </>
       )}
+      {err2 && <p className="error">{err2}</p>}
     </main>
   );
 }

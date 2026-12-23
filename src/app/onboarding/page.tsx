@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Shell } from "@/components/ui";
 import { type ImportResult, matchExport, readExport } from "@/lib/letterboxd";
+import { useBack } from "@/lib/sticky";
 import { useApp } from "@/lib/store";
 
 function afterUpload() {
@@ -37,14 +38,15 @@ function Upload() {
   const [res, setRes] = useState<ImportResult | null>(null);
   const [services, setServices] = useState<string[]>(app.profile?.services || []);
   const returning = !!app.profile?.last_upload_at;
+  const back = useBack("/you");
 
-  async function onFiles(list: FileList | null) {
-    if (!list?.length || !app.catalog) return;
+  async function onFiles(list: File[]) {
+    if (!list.length || !app.catalog) return;
     setErr(null);
     setStage("working");
     try {
       setStatus("Reading your export");
-      const exp = await readExport([...list]);
+      const exp = await readExport(list);
       if (!exp.csv["watched.csv"] && !exp.csv["ratings.csv"]) throw new Error("That doesn't look like a Letterboxd export. Choose the .zip from letterboxd.com/settings/data.");
       setStatus("Matching your films");
       const r = matchExport(exp, app.catalog);
@@ -112,7 +114,8 @@ function Upload() {
         <button
           className="btn"
           onClick={async () => {
-            await app.updateProfile({ services });
+            // saving services is optional; never strand someone here if it fails
+            if (services.length) await app.updateProfile({ services }).catch(() => undefined);
             router.replace(afterUpload());
           }}
         >
@@ -144,11 +147,11 @@ function Upload() {
         <b>{app.catalog ? "Choose your export" : "Loading the film catalog…"}</b>
         <span className="small muted">The .zip file, or all the .csv files if your iPhone unzipped it</span>
       </button>
-      <input ref={input} type="file" accept=".zip,.csv,application/zip,text/csv" multiple hidden onChange={(e) => onFiles(e.target.files)} />
+      <input ref={input} type="file" accept=".zip,.csv,application/zip,text/csv" multiple hidden onChange={(e) => { const files = [...(e.target.files || [])]; e.target.value = ""; onFiles(files); }} />
       {err && <p className="error">{err}</p>}
       <p className="small muted">Your file is read on your device. Only your film ratings, hearts and watchlist are saved to your account.</p>
       {returning && (
-        <button className="btn secondary" onClick={() => router.back()}>Cancel</button>
+        <button className="btn secondary" onClick={back}>Cancel</button>
       )}
     </main>
   );

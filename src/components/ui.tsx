@@ -12,7 +12,19 @@ export function Poster({ film, w, h, label = true }: { film: Film; w: number; h:
   const src = posterUrl(film, w > 150 ? "w342" : "w185");
   return (
     <div className="poster" style={{ width: w, height: h, background: TINTS[film.id % TINTS.length] }} aria-hidden="true">
-      {src ? <img src={src} alt="" loading="lazy" /> : label ? <span>{film.title}</span> : null}
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          // if TMDB's image fails, fall back to the tinted block instead of a broken-image icon
+          onError={(e) => {
+            e.currentTarget.style.display = "none";
+          }}
+        />
+      ) : label ? (
+        <span>{film.title}</span>
+      ) : null}
     </div>
   );
 }

@@ -72,7 +72,6 @@ export type Filters = {
   decade?: number;
   list?: string; // IMDB | SS | AFI
   watchlistOnly?: boolean;
-  lean?: "funnier" | "shorter" | "older" | null;
 };
 
 export type Context = {
@@ -111,9 +110,6 @@ export function score(f: Film, ctx: Context, flt: Filters): number {
   const m = ctx.model;
   let s = m.pr[f.idx] + 0.25 * Math.max(-1, Math.min(1, feelFit(f, flt.feel)));
   if (ctx.watchlist.has(f.id)) s += 0.08;
-  if (flt.lean === "funnier") s += f.genres.includes("Comedy") ? 0.5 : -0.2;
-  if (flt.lean === "shorter") s += f.runtime && f.runtime < 105 ? 0.3 : -0.2;
-  if (flt.lean === "older") s += f.year && f.year < 1985 ? 0.4 : -0.2;
   if (f.votes < 300) s -= 0.4;
   return s;
 }
@@ -165,13 +161,13 @@ export function tonight(ctx: Context, flt: Filters, skip: Set<number> = new Set(
   return { top, safe, wild, count: ranked.length };
 }
 
+/** The full list: films that fit, sorted by the chance you'll like them (the number shown beside each). */
 export function ranked(ctx: Context, flt: Filters, limit = 200) {
+  const bar = flt.feel ? feelBar(ctx.cat, flt.feel, flt.kind) : -Infinity;
   return ctx.cat.films
-    .filter((f) => passes(f, ctx, flt))
-    .map((f) => ({ f, s: score(f, ctx, flt) }))
-    .sort((a, b) => b.s - a.s)
-    .slice(0, limit)
-    .map((x) => x.f);
+    .filter((f) => (flt.watchlistOnly || trusted(f)) && passes(f, ctx, flt) && (!flt.feel || feelFit(f, flt.feel) >= bar))
+    .sort((a, b) => ctx.model.pLike[b.idx] - ctx.model.pLike[a.idx] || b.votes - a.votes)
+    .slice(0, limit);
 }
 
 /** "Because you loved" rows: your best-rated films, each with its closest unseen films. */

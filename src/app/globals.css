@@ -40,7 +40,7 @@ p { margin: 0; }
 .tiny { font-size: 12px; }
 .big { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
 
-.scroller { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; scroll-snap-type: x proximity; }
+.scroller { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; scroll-padding-inline: 20px; scroll-snap-type: x proximity; }
 .scroller::-webkit-scrollbar { display: none; }
 .scroller > * { flex: none; scroll-snap-align: start; }
 
@@ -64,7 +64,7 @@ p { margin: 0; }
   display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; cursor: pointer; padding: 0 18px;
 }
 .btn.secondary { background: var(--card); color: var(--ink); border: 1px solid var(--line-strong); }
-.btn.small { height: 40px; font-size: 14px; border-radius: 10px; }
+.btn.small { height: 40px; font-size: 14px; border-radius: 10px; white-space: nowrap; flex-shrink: 0; }
 .btn:disabled { background: var(--line-strong); color: var(--mute); cursor: default; }
 
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -119,3 +119,14 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; 
 @media (max-width: 360px) { .feel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 h2 .optional { font-weight: 400; opacity: .7; margin-left: 4px; }
 .clear { background: none; border: 0; padding: 0; font-size: 13px; font-weight: 600; color: var(--accent); cursor: pointer; }
+
+/* Small undo message that floats above the tab bar */
+.toast {
+  position: fixed; z-index: 20; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--tabbar) + env(safe-area-inset-bottom, 0px) + 12px);
+  width: min(calc(100% - 32px), 520px); display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--ink); color: var(--bg); border-radius: 12px; padding: 12px 14px; font-size: 14px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .18);
+}
+.toast b { font-weight: 600; }
+.toast-btn { background: none; border: 0; color: #c9d8c4; font-weight: 700; font-size: 14px; cursor: pointer; padding: 4px 2px; flex-shrink: 0; }

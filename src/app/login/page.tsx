@@ -16,7 +16,9 @@ function LoginForm() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "error" | "info"; text: string } | null>(null);
-  const next = params.get("next") || "/tonight";
+  // only ever send people to a page inside Pickture
+  const raw = params.get("next") || "";
+  const next = raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\") && !raw.startsWith("/login") ? raw : "/tonight";
   useEffect(() => {
     try {
       if (next !== "/tonight") sessionStorage.setItem("pickture-after", next);
@@ -26,7 +28,7 @@ function LoginForm() {
   }, [next]);
 
   useEffect(() => {
-    if (session) router.replace(next.startsWith("/") ? next : "/tonight");
+    if (session) router.replace(next);
   }, [session, next, router]);
 
   async function submit(e: React.FormEvent) {

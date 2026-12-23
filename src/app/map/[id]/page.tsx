@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Poster, Shell, pct } from "@/components/ui";
 import type { Film } from "@/lib/catalog";
 import { FEELS, type FeelKey, feelBar, feelFit, passes } from "@/lib/picks";
+import { useBack, useSticky } from "@/lib/sticky";
 import { useApp } from "@/lib/store";
 
 export default function MapPage() {
@@ -28,7 +29,8 @@ function FocusMap() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const app = useApp();
-  const [lean, setLean] = useState<Lean>(null);
+  const [lean, setLean] = useSticky<Lean>("map:lean", null);
+  const back = useBack("/explore");
   const [sel, setSel] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -70,7 +72,13 @@ function FocusMap() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [center, ctx?.model, ctx?.seen.size, lean]);
 
-  if (!center || !ctx) return <main className="page"><p>That film isn&apos;t in Pickture&apos;s catalog.</p></main>;
+  if (!center || !ctx)
+    return (
+      <main className="page">
+        <p>That film isn&apos;t in Pickture&apos;s catalog.</p>
+        <button className="btn secondary" onClick={back}>Go back</button>
+      </main>
+    );
   const m = ctx.model;
   const chosen = near.find((n) => n.film.id === sel) || near[0];
   const maxSim = Math.max(...near.map((n) => n.sim), 0.01);
@@ -100,7 +108,7 @@ function FocusMap() {
   return (
     <main className="page" style={{ gap: 14 }}>
       <div className="row" style={{ gap: 4, marginLeft: -12 }}>
-        <button onClick={() => router.back()} aria-label="Back" style={{ width: 44, height: 44, background: "none", border: 0, cursor: "pointer" }}>
+        <button onClick={back} aria-label="Back" style={{ width: 44, height: 44, background: "none", border: 0, cursor: "pointer" }}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
         <div>
@@ -142,7 +150,12 @@ function FocusMap() {
             <span className="tiny muted">{pct(m.pLike[n.film.idx])}</span>
           </button>
         ))}
-        {!near.length && <p className="center small muted">Nothing unseen is close enough with that lean.</p>}
+        {!near.length && (
+          <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", padding: "0 24px 32px", textAlign: "center", gap: 10 }}>
+            <p className="small muted">{lean ? "Nothing unseen is close enough with that lean." : "Nothing close that you haven't seen."}</p>
+            {lean && <button className="btn secondary small" onClick={() => setLean(null)}>Clear the lean</button>}
+          </div>
+        )}
       </div>
 
       {chosen && (

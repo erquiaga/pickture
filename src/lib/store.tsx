@@ -60,6 +60,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   const patch = useCallback((p: Partial<State>) => set((o) => ({ ...o, ...p })), []);
   const synced = useRef(false);
+  const lastSync = useRef(0);
   const ratingsKey = useRef("");
 
   // auth
@@ -128,11 +129,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       patch({ model: null });
       return;
     }
-    patch({ step: "Reading your taste" });
+    // The first time, show "Reading your taste". After that, retrain quietly in the background:
+    // the screen you're on keeps the old model until the new one is ready.
+    const first = !s.model;
+    if (first) patch({ step: "Reading your taste" });
     const t = setTimeout(() => {
       const model = train(s.catalog!, new Map(rated.map((r) => [r.tmdb_id, r.rating])));
-      patch({ model, step: null });
-    }, 30);
+      patch(first ? { model, step: null } : { model });
+    }, first ? 30 : 250);
     return () => clearTimeout(t);
   }, [s.catalog, s.ratings, s.feedback, s.model, patch]);
 
@@ -189,8 +193,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // A full feed where none of the films were already known means some may have slipped past
       const filmItems = items.length;
       const gap = known.size > 0 && filmItems >= 8 && items.every((it) => !known.get(it.tmdb_id)?.watched);
-      await supabase().from("profiles").update({ last_sync_at: new Date().toISOString() }).eq("id", uid);
-      patch({ sync: { status: "done", added: fresh.length, gap } });
+      const at = new Date().toISOString();
+      await supabase().from("profiles").update({ last_sync_at: at }).eq("id", uid);
+      lastSync.current = Date.now();
+      set((o) => ({ ...o, sync: { status: "done", added: fresh.length, gap }, profile: o.profile ? { ...o.profile, last_sync_at: at } : o.profile }));
     } catch {
       patch({ sync: { status: "failed", added: 0, gap: false } });
     }
@@ -203,10 +209,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     syncNow();
   }, [s.profile, s.catalog, s.ratings, syncNow]);
 
+  // ...and again when you come back to Pickture (say, after logging a film on Letterboxd)
+  const syncRef = useRef(syncNow);
+  syncRef.current = syncNow;
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState !== "visible" || !synced.current) return;
+      if (Date.now() - lastSync.current < 60_000) return;
+      lastSync.current = Date.now();
+      syncRef.current();
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, []);
+
   const actions: Actions = useMemo(
     () => ({
       signOut: async () => {
         await supabase().auth.signOut();
+        // forget remembered filters and scroll spots, so the next person starts fresh
+        try {
+          Object.keys(sessionStorage).filter((k) => k.startsWith("pickture:")).forEach((k) => sessionStorage.removeItem(k));
+        } catch {
+          /* ignore */
+        }
       },
       updateProfile: async (p) => {
         if (!uid) return;
@@ -246,8 +272,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
           return { ...o, feedback: m };
         });
         const sb = supabase();
-        if (on) await sb.from("feedback").upsert({ user_id: uid, tmdb_id: tmdbId, kind });
-        else await sb.from("feedback").delete().eq("tmdb_id", tmdbId).eq("kind", kind);
+        const { error } = on
+          ? await sb.from("feedback").upsert({ user_id: uid, tmdb_id: tmdbId, kind })
+          : await sb.from("feedback").delete().eq("tmdb_id", tmdbId).eq("kind", kind);
+        if (error) {
+          // put it back the way it was, so the screen matches what's saved
+          set((o) => {
+            const m = new Map(o.feedback);
+            const k = new Set(m.get(tmdbId) || []);
+            if (on) k.delete(kind);
+            else k.add(kind);
+            m.set(tmdbId, k);
+            return { ...o, feedback: m };
+          });
+        }
       },
       logPicks: (films, context) => {
         if (!uid) return;
